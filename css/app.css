@@ -80,15 +80,17 @@ body.drop #pick { outline: 2px dashed var(--text); outline-offset: 5px; }
 #timeline .head { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; background: #fff; border-radius: 2px; pointer-events: none; box-shadow: 0 0 0 1px #0006; }
 
 /* Paneler */
-#panels { height: 138px; display: grid; }
+#panels { height: 148px; display: grid; }
 .panel { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-width: 0; padding: 0 16px; width: 100%; max-width: 560px; margin: 0 auto; }
 .row { display: flex; gap: 10px; align-items: center; }
 .row.center { justify-content: center; }
 .stepper { flex: 1; display: flex; align-items: center; background: var(--surface); border-radius: 12px; }
 .stepper button { width: 48px; height: 52px; font-size: 22px; touch-action: none; }
-.stepper span { flex: 1; text-align: center; line-height: 1.2; }
+.stepper span, .stepper label { flex: 1; min-width: 0; text-align: center; line-height: 1.2; }
 .stepper small { display: block; color: var(--muted); font-size: 12px; }
 .stepper output { font-weight: 600; }
+.stepper input { width: 100%; padding: 0; border: 0; border-radius: 4px; background: none; text-align: center; font-size: 16px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; user-select: text; -webkit-user-select: text; }
+[data-panel=speed] { gap: 7px; }
 .chips { display: flex; gap: 6px; justify-content: center; }
 .chips.scroll { overflow-x: auto; justify-content: flex-start; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; }
 .chips.scroll::-webkit-scrollbar { display: none; }

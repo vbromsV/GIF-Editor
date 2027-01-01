@@ -89,8 +89,19 @@
     </div>
 
     <div class="panel" data-panel="speed" hidden>
-      <div class="slider"><input type="range" id="speed" min="-2" max="2" step="0.05" aria-label="Hastighet"><output id="speed-out"></output></div>
-      <div class="chips" id="speeds"></div>
+      <div class="row">
+        <div class="stepper" id="speed-step">
+          <button data-step="-1" aria-label="Långsammare">−</button>
+          <label><small>Hastighet, ×</small><input id="speed-in" inputmode="decimal" autocomplete="off"></label>
+          <button data-step="1" aria-label="Snabbare">+</button>
+        </div>
+        <div class="stepper" id="length-step">
+          <button data-step="-1" aria-label="Kortare GIF">−</button>
+          <label><small>Längd, sek</small><input id="length-in" inputmode="decimal" autocomplete="off"></label>
+          <button data-step="1" aria-label="Längre GIF">+</button>
+        </div>
+      </div>
+      <div class="slider"><input type="range" id="speed" min="-3.322" max="3.322" step="0.001" aria-label="Hastighet"><button class="chip" id="speed-reset" aria-label="Normal hastighet">1×</button></div>
       <div class="chips" id="directions"></div>
     </div>
 

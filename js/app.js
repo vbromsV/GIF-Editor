@@ -217,25 +217,31 @@ const mark = (id, value) => {
   for (const b of $(id).querySelectorAll('.chip')) b.setAttribute('aria-pressed', Math.abs(+b.dataset.value - value) < 0.001 || b.dataset.value === value);
 };
 
-// Trimma
-for (const el of document.querySelectorAll('.stepper')) {
+// − och + med upprepning när man håller inne. onStep får antal steg, med tecken.
+function stepper(el, onStep, onStop) {
   for (const b of el.querySelectorAll('button')) {
-    const step = (d) => timeline.set(el.dataset.edge, timeline[el.dataset.edge] + b.dataset.step * d);
+    const step = (n) => onStep(b.dataset.step * n);
     let timer;
-    const stop = () => { clearTimeout(timer); release(el.dataset.edge); };
+    const stop = () => { clearTimeout(timer); onStop?.(); };
     b.addEventListener('pointerdown', (e) => {
       if (e.button) return;
       b.setPointerCapture(e.pointerId);
-      step(0.1);
+      step(1);
       let n = 0; // håll inne för att rulla, snabbare efter en stund
-      const again = () => { step(++n > 20 ? 0.5 : 0.1); timer = setTimeout(again, 70); };
+      const again = () => { step(++n > 20 ? 5 : 1); timer = setTimeout(again, 70); };
       timer = setTimeout(again, 400);
     });
     b.addEventListener('pointerup', stop);
     b.addEventListener('pointercancel', stop);
-    b.addEventListener('click', (e) => { if (!e.detail) { step(0.1); stop(); } }); // tangentbord
+    b.addEventListener('click', (e) => { if (!e.detail) { step(1); stop(); } }); // tangentbord
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+}
+
+// Trimma
+for (const el of document.querySelectorAll('.stepper[data-edge]')) {
+  const { edge } = el.dataset;
+  stepper(el, (n) => timeline.set(edge, timeline[edge] + n * 0.1), () => release(edge));
 }
 $('zoom').onclick = () => {
   timeline.zoom(!timeline.zoomed);
@@ -277,13 +283,28 @@ $('flip').onclick = () => {
 };
 
 // Hastighet
-chips('speeds', [0.5, 1, 1.5, 2, 3].map((v) => [v, num(v) + '×']), 'speed');
 chips('directions', [['forward', 'Framåt'], ['reverse', 'Baklänges'], ['boomerang', 'Bumerang']], 'direction');
 $('speed').oninput = (e) => {
   const v = 2 ** e.target.value;
-  edit.speed = Math.abs(v - 1) < 0.04 ? 1 : Math.round(v * 20) / 20;
-  changed();
+  setSpeed(Math.abs(v - 1) < 0.04 ? 1 : v < 2 ? Math.round(v * 20) / 20 : Math.round(v * 10) / 10);
 };
+function setSpeed(v) { edit.speed = Math.max(0.1, Math.min(10, v)); changed(); }
+
+// Den färdiga GIF:ens längd. Bumerang spelar klippet två gånger, utan att upprepa ändrutorna.
+const turn = () => (edit.direction === 'boomerang' ? 2 / (edit.fps || src.fps) : 0);
+const passes = () => (edit.direction === 'boomerang' ? 2 : 1);
+const gifLength = () => ((edit.end - edit.start) / edit.speed) * passes() - turn();
+const setLength = (sec) => setSpeed(((edit.end - edit.start) * passes()) / (Math.max(0.05, sec) + turn()));
+
+stepper($('speed-step'), (n) => setSpeed((Math.round(edit.speed * 20) + n) / 20));
+stepper($('length-step'), (n) => setLength((Math.round(gifLength() * 10) + n) / 10));
+$('speed-reset').onclick = () => setSpeed(1);
+for (const [id, apply] of [['speed-in', setSpeed], ['length-in', setLength]]) {
+  const el = $(id);
+  el.onfocus = () => el.select();
+  el.onchange = () => { const v = parseFloat(el.value.replace(',', '.')); v > 0 ? apply(v) : changed(); };
+  el.onkeydown = (e) => { if (e.key === 'Enter') el.blur(); };
+}
 
 // Storlek
 chips('shorts', [[240, '240'], [360, '360'], [480, '480'], [720, '720'], [0, 'Original']], 'short');
@@ -319,7 +340,7 @@ function changed() {
 function refresh() {
   layout();
   src.setRate(edit.speed);
-  for (const el of document.querySelectorAll('.stepper')) el.querySelector('output').textContent = clock(edit[el.dataset.edge]);
+  for (const el of document.querySelectorAll('.stepper[data-edge]')) el.querySelector('output').textContent = clock(edit[el.dataset.edge]);
 
   const { crop } = edit;
   const [ow, oh] = orientedSize(src, edit);
@@ -329,8 +350,9 @@ function refresh() {
   mark('aspects', edit.aspect || (full ? -1 : 0));
 
   $('speed').value = Math.log2(edit.speed);
-  $('speed-out').textContent = num(edit.speed, 2) + '×';
-  mark('speeds', edit.speed);
+  $('speed-in').value = num(edit.speed, 2);
+  $('length-in').value = num(Math.max(0, gifLength()), 2);
+  $('speed-reset').setAttribute('aria-pressed', edit.speed === 1);
   mark('directions', edit.direction);
 
   const short = Math.min(crop.w, crop.h);

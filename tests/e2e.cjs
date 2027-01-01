@@ -81,7 +81,10 @@ function psnr(a, b) {
   assert(Math.abs(start - 1) < 0.1, 'start ' + start);
   await tab('crop'); await chip('aspects', 1); await page.click('#rotate'); await page.click('#flip');
   await page.waitForTimeout(300); await shot('crop');
-  await tab('speed'); await chip('speeds', 2); await shot('speed');
+  await tab('speed'); await page.fill('#length-in', String((4 - start) / 2).replace('.', ',')); await page.press('#length-in', 'Enter');
+  await page.waitForFunction(() => document.querySelector('#speed-in').value === '2');
+  await page.click('#speed-step [data-step="1"]'); await page.waitForFunction(() => document.querySelector('#speed-in').value === '2,05');
+  await page.click('#speed-step [data-step="-1"]'); await page.waitForTimeout(100); await shot('speed');
   await tab('size'); await chip('shorts', 240); await shot('size');
   await tab('fps'); await chip('fpss', 20); await shot('fps');
   await tab('quality'); await chip('qualities', 'high'); await shot('quality');
@@ -93,7 +96,7 @@ function psnr(a, b) {
 
   // 3. Baklänges med maxstorlek
   await page.click('#back');
-  await tab('speed'); await chip('speeds', 1); await chip('directions', 'reverse');
+  await tab('speed'); await page.click('#speed-reset'); await chip('directions', 'reverse');
   g = await make('baklanges');
   const last = rgb('-i', g.out);
   q = psnr(rgb('-ss', '3.95', '-i', video, '-vf', 'crop=480:480:0:80,transpose=1,hflip,scale=240:240'), last);
