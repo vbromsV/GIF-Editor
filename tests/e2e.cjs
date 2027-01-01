@@ -103,6 +103,34 @@ function psnr(a, b) {
   console.log('  PSNR', q.toFixed(1)); assert(q > 28);
   await close();
 
+  // 3b. Delar med olika hastighet: 0–1 s i 1×, 1–3 s i 0,5×, 3–4 s i 2×
+  await load(video);
+  await tab('speed');
+  const tl = await page.locator('#timeline').boundingBox();
+  const at = (s) => page.mouse.click(tl.x + 20 + ((tl.width - 40) * s) / 4, tl.y + 30);
+  await page.click('#play');
+  await at(1); await page.click('#part-add');
+  await at(3); await page.click('#part-add');
+  await page.fill('#speed-in', '2'); await page.press('#speed-in', 'Enter');
+  await at(2); await page.fill('#length-in', '4'); await page.press('#length-in', 'Enter');
+  await page.waitForTimeout(300); await shot('delar');
+  assert.deepEqual(await page.locator('#timeline .part').allTextContents(), ['1×', '0,5×', '2×']);
+  g = await make('delar');
+  assert(Math.abs(g.d - 5.5) < 0.1);
+  for (const [out, from] of [[0.5, 0.5], [3, 2], [5.25, 3.5]]) {
+    q = psnr(rgb('-ss', String(from), '-i', video, '-vf', 'scale=360:480'), rgb('-ss', String(out), '-i', g.out));
+    console.log('  PSNR', q.toFixed(1)); assert(q > 24);
+  }
+  await page.click('#back');
+  // Flytta en gräns och ta bort delarna igen
+  await page.mouse.move(tl.x + 20 + (tl.width - 40) / 4, tl.y + 30); await page.mouse.down();
+  await page.mouse.move(tl.x + 20 + (tl.width - 40) / 8, tl.y + 30, { steps: 4 }); await page.mouse.up();
+  await page.waitForTimeout(100);
+  assert(Math.abs(parseFloat((await page.inputValue('#length-in')).replace(',', '.')) - 5) < 0.1);
+  await page.click('#part-remove'); await page.click('#part-remove'); await page.waitForTimeout(100);
+  assert.equal(await page.locator('#timeline .part').count(), 0);
+  await make('hopslagen'); await close();
+
   // 4. GIF in, orörd ut: samma antal rutor, längd och pixlar
   const gif = path.join(tmp, 'in.gif');
   ff('-f', 'lavfi', '-i', 'testsrc=s=200x120:d=3:r=10', gif);
@@ -126,8 +154,8 @@ function psnr(a, b) {
   await load(clear);
   g = await make('genomskinlig');
   const raw = ff('-ss', '0.5', '-i', g.out, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgba', path.join(tmp, 'x')) && fs.readFileSync(path.join(tmp, 'x'));
-  const at = (x, y) => raw[(y * 100 + x) * 4 + 3];
-  assert.equal(at(45, 50), 255); assert.equal(at(20, 50), 0); assert.equal(at(90, 90), 0);
+  const alphaAt = (x, y) => raw[(y * 100 + x) * 4 + 3];
+  assert.equal(alphaAt(45, 50), 255); assert.equal(alphaAt(20, 50), 0); assert.equal(alphaAt(90, 90), 0);
   await close();
 
   // 6. Maxstorlek hålls även för brusigt material

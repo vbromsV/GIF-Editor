@@ -2,13 +2,14 @@
 const MIN = 0.1;
 
 export class Timeline {
-  constructor(root, { onTrim, onScrub, onRelease }) {
-    Object.assign(this, { root, onTrim, onScrub, onRelease });
+  constructor(root, { onTrim, onScrub, onRelease, onCut }) {
+    Object.assign(this, { root, onTrim, onScrub, onRelease, onCut, parts: [] });
     root.innerHTML = `<div class="strip"><canvas></canvas><div class="dim a"></div><div class="dim b"></div></div>
-      <div class="frame"></div><div class="head"></div>
+      <div class="parts"></div><div class="frame"></div><div class="head"></div>
       <div class="handle start" role="slider" tabindex="0" aria-label="Start"></div>
       <div class="handle end" role="slider" tabindex="0" aria-label="Slut"></div>`;
     for (const k of ['strip', 'frame', 'head']) this[k] = root.querySelector('.' + k);
+    this.partsEl = root.querySelector('.parts');
     this.canvas = root.querySelector('canvas');
     [this.dimA, this.dimB] = root.querySelectorAll('.dim');
     this.handles = { start: root.querySelector('.start'), end: root.querySelector('.end') };
@@ -54,6 +55,20 @@ export class Timeline {
 
   range(start, end) { this.start = start; this.end = end; this.setView(); this.onTrim('start'); this.onRelease(); }
 
+  // Delar med egen hastighet: [{ i, from, to, label, on }]. Tom lista döljer dem.
+  setParts(list) {
+    this.parts = list;
+    this.partsEl.innerHTML = list.map((p) => `<div class="part${p.on ? ' on' : ''}"><span>${p.label}</span></div>`).join('');
+    this.layoutParts();
+  }
+
+  layoutParts() {
+    this.parts.forEach((p, n) => {
+      const a = this.x(p.from);
+      Object.assign(this.partsEl.children[n].style, { left: a + 'px', width: this.x(p.to) - a + 'px' });
+    });
+  }
+
   get width() { return this.root.clientWidth - 40; }
   x(t) { return 20 + ((t - this.v0) / (this.v1 - this.v0)) * this.width; }
 
@@ -69,6 +84,7 @@ export class Timeline {
       el.setAttribute('aria-valuemax', this.src.duration.toFixed(1));
       el.setAttribute('aria-valuenow', this[edge].toFixed(1));
     }
+    this.layoutParts();
     this.setTime(this.time);
   }
 
@@ -83,10 +99,12 @@ export class Timeline {
     const left = this.root.getBoundingClientRect().left;
     const px = ev.clientX - left;
     const edge = this.nearest(px);
-    const offset = edge ? px - this.x(this[edge]) : 0;
+    const cut = edge ? null : this.parts.slice(1).find((p) => Math.abs(this.x(p.from) - px) < 12);
+    const offset = edge ? px - this.x(this[edge]) : cut ? px - this.x(cut.from) : 0;
     const move = (e) => {
       const t = this.v0 + ((e.clientX - left - offset - 20) / this.width) * (this.v1 - this.v0);
       if (edge) this.set(edge, t);
+      else if (cut) this.onCut(cut.i - 1, t);
       else this.onScrub(Math.max(this.start, Math.min(this.end, t)));
     };
     const up = () => {
@@ -101,7 +119,7 @@ export class Timeline {
     this.root.addEventListener('pointerup', up);
     this.root.addEventListener('pointercancel', up);
     if (edge) this.handles[edge].focus({ preventScroll: true });
-    else move(ev);
+    else if (!cut) move(ev);
   }
 
   // Handtagen ligger utanför urvalet: start till vänster, slut till höger.

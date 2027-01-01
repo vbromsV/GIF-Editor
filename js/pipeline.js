@@ -17,20 +17,42 @@ export function outputSize(src, e) {
   return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
 }
 
+// Synliga delar av klippet med var sin hastighet: { i, from, to, speed }.
+// `cuts` är gränserna i källans tid, `speeds` har ett värde mer än `cuts`.
+export function parts(e) {
+  return e.speeds.map((speed, i) => ({
+    i, speed,
+    from: Math.max(e.start, e.cuts[i - 1] ?? -Infinity),
+    to: Math.min(e.end, e.cuts[i] ?? Infinity),
+  })).filter((p) => p.to - p.from > 1e-6);
+}
+
+// Källtid -> speltid, och tvärtom.
+const played = (list, t) => list.reduce((sum, p) => sum + Math.max(0, Math.min(t, p.to) - p.from) / p.speed, 0);
+function sourceTime(list, out) {
+  for (const p of list) {
+    const length = (p.to - p.from) / p.speed;
+    if (out < length) return p.from + out * p.speed;
+    out -= length;
+  }
+  return list.at(-1).to;
+}
+
 // Lista med { t, delay }. Delay avrundas löpande så att takten stämmer i snitt,
 // och blir aldrig under 2 hundradelar (då bromsar webbläsare GIF:en).
 export function makePlan(src, e) {
   let frames = [];
+  const list = parts(e);
   if (!e.fps && src.frameList) {
     for (const f of src.frameList) {
       const from = Math.max(f.t, e.start), to = Math.min(f.t + f.dur, e.end);
-      if (to - from > 0.001) frames.push({ t: f.t + 0.0005, dur: (to - from) / e.speed });
+      if (to - from > 0.001) frames.push({ t: f.t + 0.0005, dur: played(list, to) - played(list, from) });
     }
   } else {
     const fps = e.fps || src.fps;
-    const length = (e.end - e.start) / e.speed;
+    const length = played(list, e.end);
     const n = Math.max(1, Math.round(length * fps));
-    for (let i = 0; i < n; i++) frames.push({ t: e.start + (i * e.speed) / fps + 0.0005, dur: length / n });
+    for (let i = 0; i < n; i++) frames.push({ t: sourceTime(list, i / fps) + 0.0005, dur: length / n });
   }
   if (e.direction === 'reverse') frames.reverse();
   if (e.direction === 'boomerang') frames = frames.concat(frames.slice(1, -1).reverse());
@@ -120,6 +142,7 @@ export async function estimateSize(src, e, signal) {
     signal?.throwIfAborted();
     images.set(wanted[k++], render(draw));
   }
+  signal?.throwIfAborted();
   const cost = async (region) => (region ? imageBytes(await encodeRegion(region, options)) : 0);
   const first = await cost(new Differ(...size, options).next(images.get(0).slice()));
   const deltas = await Promise.all(pairs.map((i) => {

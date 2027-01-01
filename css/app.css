@@ -54,6 +54,9 @@ body.drop #pick { outline: 2px dashed var(--text); outline-offset: 5px; }
 #play { position: absolute; left: 50%; bottom: 10px; margin-left: -24px; width: 48px; height: 48px; background: rgb(18 19 22 / .72); }
 #stage.cropping #play { display: none; }
 
+#part-tools { position: absolute; left: 10px; right: 10px; bottom: 15px; display: flex; justify-content: space-between; pointer-events: none; }
+#part-tools .chip { pointer-events: auto; background: rgb(18 19 22 / .82); }
+
 #crop { position: absolute; }
 #crop .box { position: absolute; outline: 1.5px solid #fff; box-shadow: 0 0 0 9999px rgb(10 11 13 / .66); touch-action: none; cursor: move; }
 #crop .mask { position: absolute; inset: 0; overflow: hidden; }
@@ -71,6 +74,11 @@ body.drop #pick { outline: 2px dashed var(--text); outline-offset: 5px; }
 #timeline .strip { position: absolute; inset: 3px 20px; overflow: hidden; background: var(--surface); }
 #timeline canvas { width: 100%; height: 100%; display: block; }
 #timeline .dim { position: absolute; top: 0; bottom: 0; background: rgb(18 19 22 / .74); }
+#timeline .part { position: absolute; top: 3px; bottom: 3px; overflow: hidden; display: grid; place-items: center; background: rgb(18 19 22 / .5); border-left: 2px solid var(--accent); pointer-events: none; }
+#timeline .part:first-child { border-left: 0; }
+#timeline .part.on { background: none; }
+#timeline .part span { padding: 1px 6px; border-radius: 6px; background: rgb(18 19 22 / .82); font-size: 12px; font-weight: 600; white-space: nowrap; }
+#timeline .part.on span { background: var(--text); color: var(--bg); }
 #timeline .frame { position: absolute; top: 0; bottom: 0; border: solid var(--accent); border-width: 3px 0; pointer-events: none; }
 #timeline .handle { position: absolute; top: 0; bottom: 0; width: 20px; background: var(--accent); cursor: ew-resize; touch-action: none; }
 #timeline .handle::before { content: ""; position: absolute; inset: 0 -12px; }
@@ -84,10 +92,10 @@ body.drop #pick { outline: 2px dashed var(--text); outline-offset: 5px; }
 .panel { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-width: 0; padding: 0 16px; width: 100%; max-width: 560px; margin: 0 auto; }
 .row { display: flex; gap: 10px; align-items: center; }
 .row.center { justify-content: center; }
-.stepper { flex: 1; display: flex; align-items: center; background: var(--surface); border-radius: 12px; }
-.stepper button { width: 48px; height: 52px; font-size: 22px; touch-action: none; }
+.stepper { flex: 1 1 0; min-width: 0; display: flex; align-items: center; background: var(--surface); border-radius: 12px; }
+.stepper button { flex: none; width: 46px; height: 52px; font-size: 22px; touch-action: none; }
 .stepper span, .stepper label { flex: 1; min-width: 0; text-align: center; line-height: 1.2; }
-.stepper small { display: block; color: var(--muted); font-size: 12px; }
+.stepper small { white-space: nowrap; display: block; color: var(--muted); font-size: 12px; }
 .stepper output { font-weight: 600; }
 .stepper input { width: 100%; padding: 0; border: 0; border-radius: 4px; background: none; text-align: center; font-size: 16px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; user-select: text; -webkit-user-select: text; }
 [data-panel=speed] { gap: 7px; }

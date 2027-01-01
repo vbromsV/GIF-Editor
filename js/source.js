@@ -174,7 +174,7 @@ class VideoSource {
       try {
         for (; i < times.length; i++) {
           let r;
-          try { r = await it.next(); } catch (e) { console.warn('Avkodaren gav upp', e); this.sink = null; break; }
+          try { r = await it.next(); } catch (e) { if (this.closed) return; console.warn('Avkodaren gav upp', e); this.sink = null; break; }
           if (r.done) break;
           if (!r.value) {
             // Videospåret börjar en bit in: ta första rutan via <video>.
@@ -207,6 +207,7 @@ class VideoSource {
   }
 
   close() {
+    this.closed = true;
     this.el.pause();
     this.el.removeAttribute('src');
     this.el.load();

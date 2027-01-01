@@ -1,7 +1,7 @@
 import { openSource } from './source.js';
 import { Timeline } from './timeline.js';
 import { Cropper } from './cropper.js';
-import { estimateSize, exportGif, makePlan, orientedSize, outputSize } from './pipeline.js';
+import { estimateSize, exportGif, makePlan, orientedSize, outputSize, parts } from './pipeline.js';
 
 const $ = (id) => document.getElementById(id);
 const MB = 1e6;
@@ -79,7 +79,7 @@ async function open(file) {
     edit = {
       start: 0, end: isGif || src.duration <= 20 ? src.duration : 10,
       rot: 0, flip: false, crop: { x: 0, y: 0, w: src.width, h: src.height }, aspect: 0,
-      speed: 1, direction: 'forward',
+      cuts: [], speeds: [1], part: 0, direction: 'forward',
       short: isGif ? 0 : 360, fit: 0,
       fps: isGif ? 0 : 12,
       quality: isGif ? 'high' : 'balanced', max: 0,
@@ -91,7 +91,7 @@ async function open(file) {
     timeline.load(src, edit.start, edit.end);
     $('zoom').setAttribute('aria-pressed', false);
     setTab('trim');
-    src.setRate(1);
+    playRate = 0;
     src.currentTime = edit.start;
     src.play();
     changed();
@@ -147,6 +147,8 @@ function layout() {
 }
 new ResizeObserver(layout).observe(stage);
 
+const partAt = (t) => { const list = parts(edit); return list.find((p) => t < p.to) || list.at(-1); };
+let playRate = 0;
 let holding = false; // användaren drar i tidslinjen
 let wasPlaying = false;
 (function tick() {
@@ -158,6 +160,8 @@ let wasPlaying = false;
     if (src.paused) src.play();
   }
   if (!holding && !src.seeking && !src.paused) timeline.setTime(src.currentTime);
+  const { speed } = partAt(src.currentTime);
+  if (speed !== playRate) src.setRate((playRate = speed));
   const icon = src.paused && !holding ? '#i-play' : '#i-pause';
   const use = $('play').querySelector('use');
   if (use.getAttribute('href') !== icon) {
@@ -189,7 +193,18 @@ const timeline = new Timeline($('timeline'), {
     hold(edge === 'start' ? edit.start : Math.max(edit.start, edit.end - 0.04));
     changed();
   },
-  onScrub: hold,
+  onScrub(t) {
+    hold(t);
+    const { i } = partAt(t);
+    if (i !== edit.part) { edit.part = i; refresh(); }
+  },
+  onCut(i, t) {
+    const list = parts(edit);
+    const at = list.findIndex((p) => p.i === i + 1);
+    edit.cuts[i] = Math.max(list[at - 1].from + MIN_PART, Math.min(list[at].to - MIN_PART, t));
+    hold(edit.cuts[i]);
+    changed();
+  },
   onRelease: release,
 });
 
@@ -200,6 +215,7 @@ function setTab(name) {
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === name);
   for (const p of $('panels').children) p.hidden = p.dataset.panel !== name;
   layout();
+  if (edit) showParts();
 }
 $('tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); };
 
@@ -288,15 +304,52 @@ $('speed').oninput = (e) => {
   const v = 2 ** e.target.value;
   setSpeed(Math.abs(v - 1) < 0.04 ? 1 : v < 2 ? Math.round(v * 20) / 20 : Math.round(v * 10) / 10);
 };
-function setSpeed(v) { edit.speed = Math.max(0.1, Math.min(10, v)); changed(); }
+// Reglagen gäller den valda delen. Utan delar är det hela klippet.
+const MIN_PART = 0.1;
+const speed = () => edit.speeds[edit.part];
+const split = () => parts(edit).length > 1;
+const partLength = () => { const p = parts(edit).find((x) => x.i === edit.part); return p.to - p.from; };
+function setSpeed(v) { edit.speeds[edit.part] = Math.max(0.1, Math.min(10, v)); changed(); }
 
-// Den färdiga GIF:ens längd. Bumerang spelar klippet två gånger, utan att upprepa ändrutorna.
-const turn = () => (edit.direction === 'boomerang' ? 2 / (edit.fps || src.fps) : 0);
-const passes = () => (edit.direction === 'boomerang' ? 2 : 1);
-const gifLength = () => ((edit.end - edit.start) / edit.speed) * passes() - turn();
-const setLength = (sec) => setSpeed(((edit.end - edit.start) * passes()) / (Math.max(0.05, sec) + turn()));
+function showParts() {
+  const on = tab === 'speed';
+  const list = parts(edit);
+  if (!list.some((p) => p.i === edit.part)) edit.part = list[0].i;
+  $('part-tools').hidden = !on;
+  $('part-remove').hidden = list.length < 2;
+  $('part-add').disabled = partLength() < MIN_PART * 2;
+  timeline.setParts(on && list.length > 1 ? list.map((p) => ({ ...p, on: p.i === edit.part, label: num(p.speed, 2) + '×' })) : []);
+}
+$('part-add').onclick = () => {
+  let p = partAt(timeline.time);
+  let t = timeline.time;
+  if (t - p.from < MIN_PART || p.to - t < MIN_PART) {
+    // Spelhuvudet står vid en kant: dela den valda delen på mitten i stället.
+    p = parts(edit).find((x) => x.i === edit.part);
+    t = (p.from + p.to) / 2;
+  }
+  edit.cuts.splice(p.i, 0, t);
+  edit.speeds.splice(p.i, 0, p.speed);
+  edit.part = p.i + 1;
+  changed();
+};
+$('part-remove').onclick = () => {
+  // Grannen till vänster tar över; för den första delen den till höger.
+  const list = parts(edit);
+  const i = edit.part, first = list[0].i === i;
+  edit.speeds.splice(i, 1);
+  edit.cuts.splice(first ? i : i - 1, 1);
+  edit.part = first ? i : i - 1;
+  changed();
+};
 
-stepper($('speed-step'), (n) => setSpeed((Math.round(edit.speed * 20) + n) / 20));
+// Speltid för den valda delen, eller för hela GIF:en när den inte är uppdelad. Bumerang spelar klippet två gånger, utan att upprepa ändrutorna.
+const turn = () => (edit.direction === 'boomerang' && !split() ? 2 / (edit.fps || src.fps) : 0);
+const passes = () => (edit.direction === 'boomerang' && !split() ? 2 : 1);
+const gifLength = () => (partLength() / speed()) * passes() - turn();
+const setLength = (sec) => setSpeed((partLength() * passes()) / (Math.max(0.05, sec) + turn()));
+
+stepper($('speed-step'), (n) => setSpeed((Math.round(speed() * 20) + n) / 20));
 stepper($('length-step'), (n) => setLength((Math.round(gifLength() * 10) + n) / 10));
 $('speed-reset').onclick = () => setSpeed(1);
 for (const [id, apply] of [['speed-in', setSpeed], ['length-in', setLength]]) {
@@ -326,7 +379,7 @@ chips('limits', [[0, 'Ingen'], [5, '5 MB'], [10, '10 MB'], [25, '25 MB']], 'max'
 /* ---------- Synka gränssnittet ---------- */
 
 // Valen som används vid kodning, med upplösningen sänkt om en maxstorlek kräver det.
-const effective = () => ({ ...edit, crop: { ...edit.crop }, short: edit.fit || edit.short });
+const effective = () => ({ ...edit, crop: { ...edit.crop }, cuts: [...edit.cuts], speeds: [...edit.speeds], short: edit.fit || edit.short });
 
 let pending = false;
 function changed() {
@@ -337,22 +390,27 @@ function changed() {
   requestAnimationFrame(() => { pending = false; if (edit) refresh(); });
 }
 
+// Rör inte ett fält som användaren skriver i.
+const fill = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+
 function refresh() {
   layout();
-  src.setRate(edit.speed);
+  showParts();
   for (const el of document.querySelectorAll('.stepper[data-edge]')) el.querySelector('output').textContent = clock(edit[el.dataset.edge]);
 
   const { crop } = edit;
   const [ow, oh] = orientedSize(src, edit);
-  $('crop-w').value = crop.w;
-  $('crop-h').value = crop.h;
+  fill('crop-w', crop.w);
+  fill('crop-h', crop.h);
   const full = crop.w === ow && crop.h === oh;
   mark('aspects', edit.aspect || (full ? -1 : 0));
 
-  $('speed').value = Math.log2(edit.speed);
-  $('speed-in').value = num(edit.speed, 2);
-  $('length-in').value = num(Math.max(0, gifLength()), 2);
-  $('speed-reset').setAttribute('aria-pressed', edit.speed === 1);
+  $('speed').value = Math.log2(speed());
+  fill('speed-in', num(speed(), 2));
+  fill('length-in', num(Math.max(0, gifLength()), 2));
+  $('speed-reset').setAttribute('aria-pressed', speed() === 1);
+  $('speed-label').textContent = split() ? 'Delens fart, ×' : 'Hastighet, ×';
+  $('length-label').textContent = split() ? 'Delens tid, sek' : 'Längd, sek';
   mark('directions', edit.direction);
 
   const short = Math.min(crop.w, crop.h);

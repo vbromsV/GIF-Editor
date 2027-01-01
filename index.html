@@ -54,6 +54,10 @@
   <section id="stage">
     <div id="view"></div>
     <div id="crop" hidden></div>
+    <div id="part-tools" hidden>
+      <button class="chip" id="part-add">+ Ny del här</button>
+      <button class="chip" id="part-remove">Ta bort del</button>
+    </div>
     <button id="play" class="icon" aria-label="Spela"><svg><use href="#i-play"/></svg></button>
   </section>
 
@@ -92,12 +96,12 @@
       <div class="row">
         <div class="stepper" id="speed-step">
           <button data-step="-1" aria-label="Långsammare">−</button>
-          <label><small>Hastighet, ×</small><input id="speed-in" inputmode="decimal" autocomplete="off"></label>
+          <label><small id="speed-label">Hastighet, ×</small><input id="speed-in" inputmode="decimal" autocomplete="off"></label>
           <button data-step="1" aria-label="Snabbare">+</button>
         </div>
         <div class="stepper" id="length-step">
           <button data-step="-1" aria-label="Kortare GIF">−</button>
-          <label><small>Längd, sek</small><input id="length-in" inputmode="decimal" autocomplete="off"></label>
+          <label><small id="length-label">Längd, sek</small><input id="length-in" inputmode="decimal" autocomplete="off"></label>
           <button data-step="1" aria-label="Längre GIF">+</button>
         </div>
       </div>
