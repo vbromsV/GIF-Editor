@@ -20,22 +20,52 @@ export function outputSize(src, e) {
 // Synliga delar av klippet med var sin hastighet: { i, from, to, speed }.
 // `cuts` är gränserna i källans tid, `speeds` har ett värde mer än `cuts`.
 export function parts(e) {
-  return e.speeds.map((speed, i) => ({
-    i, speed,
+  const list = e.speeds.map((speed, i) => ({
+    i, speed, ramp: 0,
     from: Math.max(e.start, e.cuts[i - 1] ?? -Infinity),
     to: Math.min(e.end, e.cuts[i] ?? Infinity),
   })).filter((p) => p.to - p.from > 1e-6);
+  if (e.smooth) {
+    // Halva övergångens bredd runt gränsen till nästa del. Ryms alltid i båda delarna.
+    list.slice(0, -1).forEach((p, n) => { p.ramp = Math.min(RAMP, (p.to - p.from) / 2, (list[n + 1].to - list[n + 1].from) / 2); });
+  }
+  return list;
 }
 
-// Källtid -> speltid, och tvärtom.
-const played = (list, t) => list.reduce((sum, p) => sum + Math.max(0, Math.min(t, p.to) - p.from) / p.speed, 0);
+const RAMP = 0.4;
+
+// Övergången runt en gräns, om t ligger i någon. u går från 0 till 1.
+function rampAt(list, t) {
+  const n = list.findIndex((p) => p.ramp && Math.abs(t - p.to) < p.ramp);
+  if (n < 0) return null;
+  const { to, ramp, speed } = list[n];
+  const a = 1 / speed;
+  return { from: to - ramp, width: 2 * ramp, u: (t - to + ramp) / (2 * ramp), a, b: 1 / list[n + 1].speed - a };
+}
+
+export function speedAt(list, t) {
+  const r = rampAt(list, t);
+  if (r) return 1 / (r.a + r.b * r.u * r.u * (3 - 2 * r.u));
+  return (list.find((p) => t < p.to) || list.at(-1)).speed;
+}
+
+// Källtid -> speltid. I övergången följer tidsåtgången en S-kurva (här dess integral).
+// Kurvan är symmetrisk, så delarnas längd blir densamma med och utan övergång.
+function played(list, t) {
+  const r = rampAt(list, t);
+  const until = r ? r.from : t;
+  const flat = list.reduce((sum, p) => sum + Math.max(0, Math.min(until, p.to) - p.from) / p.speed, 0);
+  return r ? flat + r.width * (r.a * r.u + r.b * (r.u ** 3 - r.u ** 4 / 2)) : flat;
+}
+
+// Speltid -> källtid, genom intervallhalvering.
 function sourceTime(list, out) {
-  for (const p of list) {
-    const length = (p.to - p.from) / p.speed;
-    if (out < length) return p.from + out * p.speed;
-    out -= length;
+  let lo = list[0].from, hi = list.at(-1).to;
+  for (let k = 0; k < 40; k++) {
+    const mid = (lo + hi) / 2;
+    if (played(list, mid) <= out) lo = mid; else hi = mid;
   }
-  return list.at(-1).to;
+  return lo;
 }
 
 // Lista med { t, delay }. Delay avrundas löpande så att takten stämmer i snitt,

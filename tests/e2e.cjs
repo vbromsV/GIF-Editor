@@ -115,6 +115,17 @@ function psnr(a, b) {
   await at(2); await page.fill('#length-in', '4'); await page.press('#length-in', 'Enter');
   await page.waitForTimeout(300); await shot('delar');
   assert.deepEqual(await page.locator('#timeline .part').allTextContents(), ['1×', '0,5×', '2×']);
+  // Mjuk övergång: samma längd, och farten ändras gradvis i stället för i ett hopp
+  const jump = await page.evaluate(async () => {
+    const { makePlan } = await import('./js/pipeline.js');
+    return [false, true].map((smooth) => {
+      const plan = makePlan({}, { start: 0, end: 4, cuts: [1, 3], speeds: [1, 0.5, 2], smooth, fps: 25, direction: 'forward' });
+      const steps = plan.slice(1).map((f, i) => f.t - plan[i].t);
+      return { n: plan.length, max: Math.max(...steps.slice(1).map((s, i) => Math.max(s / steps[i], steps[i] / s))) };
+    });
+  });
+  console.log('  hopp utan/med övergång', JSON.stringify(jump));
+  assert.equal(jump[0].n, jump[1].n); assert(jump[0].max > 1.9 && jump[1].max < 1.5);
   g = await make('delar');
   assert(Math.abs(g.d - 5.5) < 0.1);
   for (const [out, from] of [[0.5, 0.5], [3, 2], [5.25, 3.5]]) {

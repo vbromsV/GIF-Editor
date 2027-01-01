@@ -4,7 +4,7 @@ Webbapp (PWA) som gör GIF av video och redigerar befintliga GIF:ar. Allt sker p
 
 - **Trimma** på en filmremsa, med 0,1 s finjustering och zoom för långa klipp
 - **Beskär** fritt, i fasta proportioner eller exakta pixlar. Rotera och spegla
-- **Hastighet** 0,1–10× eller önskad längd i sekunder, framåt, baklänges eller bumerang. Klippet kan delas upp i delar med olika hastighet
+- **Hastighet** 0,1–10× eller önskad längd i sekunder, framåt, baklänges eller bumerang. Klippet kan delas upp i delar med olika hastighet och mjuka övergångar
 - **Storlek**, **FPS** och **kvalitet**, med löpande uppskattning av filstorleken
 - **Max filstorlek**: upplösningen sänks automatiskt tills GIF:en får plats
 - Fungerar offline, kan installeras och tar emot filer via Androids delameny

@@ -1,7 +1,7 @@
 import { openSource } from './source.js';
 import { Timeline } from './timeline.js';
 import { Cropper } from './cropper.js';
-import { estimateSize, exportGif, makePlan, orientedSize, outputSize, parts } from './pipeline.js';
+import { estimateSize, exportGif, makePlan, orientedSize, outputSize, parts, speedAt } from './pipeline.js';
 
 const $ = (id) => document.getElementById(id);
 const MB = 1e6;
@@ -17,7 +17,6 @@ let edit = null;  // alla redigeringsval
 let tab = 'trim';
 let fileName = 'gif';
 let resultUrl = null;
-let resultFile = null;
 let opening = false;
 
 /* ---------- Vyer och bakåtknapp ---------- */
@@ -79,7 +78,7 @@ async function open(file) {
     edit = {
       start: 0, end: isGif || src.duration <= 20 ? src.duration : 10,
       rot: 0, flip: false, crop: { x: 0, y: 0, w: src.width, h: src.height }, aspect: 0,
-      cuts: [], speeds: [1], part: 0, direction: 'forward',
+      cuts: [], speeds: [1], part: 0, smooth: true, direction: 'forward',
       short: isGif ? 0 : 360, fit: 0,
       fps: isGif ? 0 : 12,
       quality: isGif ? 'high' : 'balanced', max: 0,
@@ -160,7 +159,9 @@ let wasPlaying = false;
     if (src.paused) src.play();
   }
   if (!holding && !src.seeking && !src.paused) timeline.setTime(src.currentTime);
-  const { speed } = partAt(src.currentTime);
+  // I en övergång ändras farten i små steg, annars hackar uppspelningen.
+  const list = parts(edit), exact = speedAt(list, src.currentTime);
+  const speed = list.some((p) => p.speed === exact) ? exact : 2 ** (Math.round(Math.log2(exact) * 6) / 6);
   if (speed !== playRate) src.setRate((playRate = speed));
   const icon = src.paused && !holding ? '#i-play' : '#i-pause';
   const use = $('play').querySelector('use');
@@ -316,7 +317,8 @@ function showParts() {
   const list = parts(edit);
   if (!list.some((p) => p.i === edit.part)) edit.part = list[0].i;
   $('part-tools').hidden = !on;
-  $('part-remove').hidden = list.length < 2;
+  $('part-remove').hidden = $('smooth').hidden = list.length < 2;
+  $('smooth').setAttribute('aria-pressed', edit.smooth);
   $('part-add').disabled = partLength() < MIN_PART * 2;
   timeline.setParts(on && list.length > 1 ? list.map((p) => ({ ...p, on: p.i === edit.part, label: num(p.speed, 2) + '×' })) : []);
 }
@@ -351,6 +353,7 @@ const setLength = (sec) => setSpeed((partLength() * passes()) / (Math.max(0.05, 
 
 stepper($('speed-step'), (n) => setSpeed((Math.round(speed() * 20) + n) / 20));
 stepper($('length-step'), (n) => setLength((Math.round(gifLength() * 10) + n) / 10));
+$('smooth').onclick = () => { edit.smooth = !edit.smooth; changed(); };
 $('speed-reset').onclick = () => setSpeed(1);
 for (const [id, apply] of [['speed-in', setSpeed], ['length-in', setLength]]) {
   const el = $(id);
@@ -522,20 +525,17 @@ $('progress').addEventListener('cancel', (e) => { e.preventDefault(); $('cancel'
 function finish(blob) {
   if (resultUrl) URL.revokeObjectURL(resultUrl);
   const [w, h] = outputSize(src, effective());
-  resultFile = new File([blob], `${fileName}.gif`, { type: 'image/gif' });
-  resultUrl = URL.createObjectURL(resultFile);
+  resultUrl = URL.createObjectURL(blob);
   estimate = blob.size;
   $('result-img').src = resultUrl;
   $('save').href = resultUrl;
-  $('save').download = resultFile.name;
+  $('save').download = `${fileName}.gif`;
   const over = edit.max && blob.size > edit.max * MB;
   $('result-info').innerHTML = `<b>${bytes(blob.size)}</b> · ${w} × ${h}` +
     (over ? `<br>Gick inte att få under ${edit.max} MB. Korta klippet eller sänk fps.` : '');
-  $('share').hidden = !navigator.canShare?.({ files: [resultFile] });
   show('result');
 }
 
-$('share').onclick = () => navigator.share({ files: [resultFile] }).catch(() => {});
 $('back').onclick = () => { history.back(); };
 $('new').onclick = async () => { if (await confirmClose()) closeSource(); };
 $('close').onclick = async () => { if (await confirmClose()) closeSource(); };

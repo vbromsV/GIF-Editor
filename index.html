@@ -105,7 +105,7 @@
           <button data-step="1" aria-label="Längre GIF">+</button>
         </div>
       </div>
-      <div class="slider"><input type="range" id="speed" min="-3.322" max="3.322" step="0.001" aria-label="Hastighet"><button class="chip" id="speed-reset" aria-label="Normal hastighet">1×</button></div>
+      <div class="slider"><input type="range" id="speed" min="-3.322" max="3.322" step="0.001" aria-label="Hastighet"><button class="chip" id="smooth" hidden>Mjuk övergång</button><button class="chip" id="speed-reset" aria-label="Normal hastighet">1×</button></div>
       <div class="chips" id="directions"></div>
     </div>
 
@@ -149,7 +149,6 @@
   <section id="result-stage"><img id="result-img" alt="Din GIF"></section>
   <p id="result-info"></p>
   <div class="actions">
-    <button class="btn big" id="share" hidden>Dela</button>
     <a class="btn primary big" id="save">Spara</a>
   </div>
 </main>
